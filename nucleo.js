@@ -167,6 +167,21 @@ export function porProducto(tickets, db) {
   }
   return [...m.values()].map(({ ult, ...x }) => ({ ...x, importe: r2(x.importe), cant: Math.round(x.cant * 1000) / 1000 })).sort((a, b) => b.importe - a.importe);
 }
+export const PERIODOS = [['todo', 'Siempre'], ['anio', 'Año'], ['3m', '3 meses'], ['mes', 'Mes']];
+export function desde(tickets, periodo_, hoy) {
+  const d = aFecha(hoy); d.setDate(d.getDate() - 91);
+  const ini = { anio: hoy.slice(0, 4) + '-01-01', mes: hoy.slice(0, 7) + '-01', '3m': iso(d) }[periodo_] || '';
+  return tickets.filter(t => t.fecha >= ini);
+}
+/** porProducto() con la última compra y cada cuántos días se compra. Lo más comprado, primero. */
+export function habitos(tickets, db) {
+  const f = {}, ult = {};
+  for (const t of [...tickets].sort((a, b) => a.fecha + (a.hora || '') < b.fecha + (b.hora || '') ? -1 : 1)) for (const l of t.lineas) { (f[l.prod] ||= new Set()).add(t.fecha); ult[l.prod] = l.precio; }
+  return porProducto(tickets, db).map(x => {
+    const fs = [...f[x.id]].sort(), dias = Math.round((aFecha(fs[fs.length - 1]) - aFecha(fs[0])) / 864e5);
+    return { ...x, primera: fs[0], ultima: fs[fs.length - 1], precio: ult[x.id], cada: fs.length > 1 ? Math.floor(dias / (fs.length - 1) + 0.5) || null : null };
+  }).sort((a, b) => b.veces - a.veces || b.cant - a.cant || sinTildes(a.nombre).localeCompare(sinTildes(b.nombre)));
+}
 export function porCategoria(tickets, db) {
   const m = {};
   for (const x of porProducto(tickets, db)) m[x.cat] = (m[x.cat] || 0) + x.importe;
@@ -280,13 +295,13 @@ export function comparar(db, p, cant) {
   return s;
 }
 export function resumenLista(db, items) {
-  const r = { mercadona: 0, consum: 0, repartido: 0, comunes: 0, sin: 0, dudas: 0, solo: 0, filas: [] };
+  const r = { mercadona: 0, consum: 0, repartido: 0, comunes: 0, sin: 0, dudas: 0, distintos: 0, solo: 0, filas: [] };
   for (const it of items) {
     const p = db.productos[it.prod]; if (!p) continue;
-    const c = comparar(db, p, it.cant); r.filas.push({ it, p, c });
+    const c = comparar(db, p, it.cant); r.filas.push({ it, p, c }); if ((c.mercadona && !c.mercadona.ok) || (c.consum && !c.consum.ok)) r.dudas++;
     if (c.mercadona && c.consum) {
       r.comunes++; r.mercadona += c.mercadona.coste; r.consum += c.consum.coste; r.repartido += Math.min(c.mercadona.coste, c.consum.coste);
-      if (!c.igual || !c.mercadona.ok || !c.consum.ok) r.dudas++;
+      if (!c.igual) r.distintos++;
     } else if (c.mercadona || c.consum) r.solo++; else r.sin++;
   }
   for (const k of ['mercadona', 'consum', 'repartido']) r[k] = r2(r[k]);

@@ -1,5 +1,5 @@
 /* Software control compras: para que la app se abra sin internet (por ejemplo, dentro del súper). */
-const VERSION = "jd-compra-4";
+const VERSION = "jd-compra-5";
 const APP = ["./", "index.html", "app.js", "nucleo.js", "estilos.css", "manifest.webmanifest", "pdf.min.js", "pdf.worker.min.js",
   "sql-wasm.js", "sql-wasm.wasm", "icono-180.png", "icono-192.png", "icono-512.png"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(APP)).then(() => self.skipWaiting())));
